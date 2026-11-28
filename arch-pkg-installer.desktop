@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Arch Package Installer
+Comment=图形化Arch本地包安装器，自动解析依赖（paru后端）
+Exec=arch-pkg-installer %f
+Icon=arch-pkg-installer
+Terminal=false
+Categories=System;Utility;
+MimeType=application/x-alpm-package;
+NoDisplay=false

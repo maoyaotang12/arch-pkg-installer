@@ -7,4 +7,4 @@ Icon=arch-pkg-installer
 Terminal=false
 Categories=System;Utility;
 MimeType=application/x-alpm-package;
-NoDisplay=false
+NoDisplay=true

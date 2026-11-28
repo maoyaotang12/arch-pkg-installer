@@ -33,7 +33,7 @@ package() {
     install -Dm755 archgdebi "${pkgdir}/usr/bin/${pkgname}"
 
     # 桌面图标（可选，如果你准备加图标文件）
-    install -Dm644 arch-pkg-installer.svg "${pkgdir}/usr/share/icons/hicolor/scalable/${pkgname}.svg"
+    install -Dm644 arch-pkg-installer.svg "${pkgdir}/usr/share/icons/hicolor/scalable/apps/${pkgname}.svg"
     install -Dm644 ${pkgname}.desktop "${pkgdir}/usr/share/applications/${pkgname}.desktop"
     install -Dm644 archgdebi-x-alpm.xml "${pkgdir}/usr/share/mime/packages/archgdebi-x-alpm.xml"
     install -vDm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"

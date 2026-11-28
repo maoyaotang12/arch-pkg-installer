@@ -36,6 +36,7 @@ package() {
     install -Dm644 arch-pkg-installer.svg "${pkgdir}/usr/share/icons/hicolor/scalable/${pkgname}.svg"
     install -Dm644 ${pkgname}.desktop "${pkgdir}/usr/share/applications/${pkgname}.desktop"
     install -Dm644 archgdebi-x-alpm.xml "${pkgdir}/usr/share/mime/packages/archgdebi-x-alpm.xml"
+    install -vDm644 LICENSE -t "$pkgdir/usr/share/licenses/$pkgname/"
 }
 
 post_install() {

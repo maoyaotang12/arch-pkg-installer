@@ -87,13 +87,13 @@ bool PackageReader::queryInstalledPackage(const QString &pkgName, PackageInfo &o
     if(!proc.waitForFinished(3000)) return false;
     QString output = proc.readAllStandardOutput();
 
-    QRegularExpression reName(R"(Name\s*:\s*(.+))");
-    QRegularExpression reVer(R"(Version\s*:\s*(.+))");
-    QRegularExpression reDesc(R"(Description\s*:\s*(.+))");
-    QRegularExpression reArch(R"(Architecture\s*:\s*(.+))");
-    QRegularExpression reSize(R"(Installed Size\s*:\s*(.+))");
-    QRegularExpression reDep(R"(Depends On\s*:\s*(.+))");
-    QRegularExpression reConf(R"(Conflicts With\s*:\s*(.+))");
+    QRegularExpression reName(R"(^\s*Name\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QRegularExpression reVer(R"(^\s*Version\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QRegularExpression reDesc(R"(^\s*Description\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QRegularExpression reArch(R"(^\s*Architecture\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QRegularExpression reSize(R"(^\s*Installed Size\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QRegularExpression reDep(R"(^\s*Depends On\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QRegularExpression reConf(R"(^\s*Conflicts With\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
 
     auto getVal = [&](QRegularExpression re)->QString{
         auto m = re.match(output);
@@ -115,3 +115,28 @@ bool PackageReader::queryInstalledPackage(const QString &pkgName, PackageInfo &o
     }
     return !outInfo.name.isEmpty();
 }
+
+int PackageReader::vercmp(const QString &vLocal, const QString &vSystem)
+{
+    QProcess proc;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C");
+    proc.setProcessEnvironment(env);
+
+    proc.start("vercmp", QStringList() << vLocal << vSystem);
+    if (!proc.waitForFinished(1500))
+    {
+        qDebug() << "vercmp 超时";
+        return -2;
+    }
+    int code = proc.exitCode();
+    qDebug() << "vercmp raw exit code:" << code;
+    if (code == 1)
+        return 1;   // vLocal > vSystem
+        else if (code == 0)
+            return 0;   // 相等
+            else if (code == 2)
+                return -1;  // vLocal < vSystem
+                return -2;      // 出错/其他
+}
+

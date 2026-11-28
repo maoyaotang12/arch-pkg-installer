@@ -39,5 +39,8 @@ private:
     void fillFileList();
     void setBusy();
     void setIdle();
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+    void loadPkg(const QString &path);
 };
 #endif // MAINWINDOW_H

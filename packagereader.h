@@ -27,6 +27,7 @@ public:
     bool queryInstalledPackage(const QString &pkgName, PackageInfo &outInfo);
     // 检查某个包是否已经安装
     bool isPackageInstalled(const QString &pkgName);
+    static int vercmp(const QString &vLocal, const QString &vSystem);
 };
 
 #endif // PACKAGEREADER_H

@@ -5,18 +5,22 @@
 #include <QListWidgetItem>
 #include <QColor>
 #include <QProcess>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
 
 MainWindow::MainWindow(QWidget *parent)
 : QMainWindow(parent), ui(new Ui::MainWindow)
 {
     ui->setupUi(this);
+    setAcceptDrops(true);
     // ===== 新增状态栏标签 =====
     m_statusLabelBar = new QLabel("空闲");
     ui->statusbar->addWidget(m_statusLabelBar);
     // ========== 窗口大小，模仿gdebi ==========
-    this->setMinimumSize(530, 320);
-    this->resize(550, 340);
-    this->setWindowTitle("Arch软件系列安装器");
+    this->setMinimumSize(380, 320);
+    this->resize(400, 340);
+    this->setWindowTitle("Arch软件系列安装器 1.0");
 
     m_pacProc = new PacmanProcess(this);
     connect(m_pacProc, &PacmanProcess::logOut, this, &MainWindow::onLog);
@@ -61,17 +65,95 @@ void MainWindow::refreshStatus()
         }
     }
 
-    if(m_isInstalled){
-        ui->statusLabel->setText("✅ 该软件包已经安装");
-        ui->statusLabel->setStyleSheet("color:green;");
-        ui->btnAction->setText("移除软件包");
-        ui->btnReinstall->setEnabled(true); // 已安装，允许重装
-    }else if(allDepOk){
+    if(m_isInstalled)
+    {
+        PackageInfo installedInfo;
+        bool qOk = m_reader.queryInstalledPackage(m_currentPkg.name, installedInfo);
+        qDebug() << "==== Debug ====";
+        qDebug() << "pkgName:" << m_currentPkg.name;
+        qDebug() << "localVer:" << m_currentPkg.version;
+        qDebug() << "queryInstalled ok:" << qOk;
+        qDebug() << "installedVer:" << installedInfo.version;
+        int cmp = -2;
+        if(qOk)
+        {
+            bool isGitPkg = m_currentPkg.name.endsWith("-git");
+            if (isGitPkg)
+            {
+                qDebug() << "使用字符串对比模式(git包)";
+                if (m_currentPkg.version > installedInfo.version)
+                    cmp = 1;
+                else if (m_currentPkg.version < installedInfo.version)
+                    cmp = -1;
+                else
+                    cmp = 0;
+            }
+            else
+            {
+                qDebug() << "使用vercmp模式(普通包)";
+                cmp = PackageReader::vercmp(m_currentPkg.version, installedInfo.version);
+            }
+        }
+        qDebug() << "vercmp result:" << cmp;
+        qDebug() << "================";
+
+        if(qOk)
+        {
+            if(cmp == 1)
+            {
+                ui->statusLabel->setText("✅ 本地包版本更高，可以升级");
+                ui->statusLabel->setStyleSheet("color:green;");
+                ui->btnAction->setText("升级软件包");
+                ui->btnReinstall->setEnabled(true);
+            }
+            else if(cmp == 0)
+            {
+                if(m_currentPkg.version != installedInfo.version)
+                {
+                    ui->statusLabel->setText("ℹ pacman判定版本相同，但hash不同，可重装");
+                    ui->statusLabel->setStyleSheet("color:#0088bb;");
+                    ui->btnAction->setText("重装软件包");
+                }
+                else
+                {
+                    ui->statusLabel->setText("✅ 该软件包已经安装（版本相同）");
+                    ui->statusLabel->setStyleSheet("color:green;");
+                    ui->btnAction->setText("移除软件包");
+                }
+                ui->btnReinstall->setEnabled(true);
+            }
+            else if(cmp == -1)
+            {
+                ui->statusLabel->setText("⚠️ 本地包版本更低，将降级安装");
+                ui->statusLabel->setStyleSheet("color:#cc2222;");
+                ui->btnAction->setText("降级安装");
+                ui->btnReinstall->setEnabled(true);
+            }
+            else
+            {
+                ui->statusLabel->setText("✅ 该软件包已经安装");
+                ui->statusLabel->setStyleSheet("color:green;");
+                ui->btnAction->setText("移除软件包");
+                ui->btnReinstall->setEnabled(true);
+            }
+        }
+        else
+        {
+            ui->statusLabel->setText("✅ 该软件包已经安装");
+            ui->statusLabel->setStyleSheet("color:green;");
+            ui->btnAction->setText("移除软件包");
+            ui->btnReinstall->setEnabled(true);
+        }
+    }
+    else if(allDepOk)
+    {
         ui->statusLabel->setText("✅ 所有依赖已满足");
         ui->statusLabel->setStyleSheet("color:green;");
         ui->btnAction->setText("安装软件包");
-        ui->btnReinstall->setEnabled(false); // 没安装，禁用重装
-    }else{
+        ui->btnReinstall->setEnabled(false);
+    }
+    else
+    {
         ui->statusLabel->setText("⚠️ 需要安装额外依赖");
         ui->statusLabel->setStyleSheet("color:#cc8800;");
         ui->btnAction->setText("安装软件包");
@@ -142,14 +224,77 @@ void MainWindow::onActionBtnClicked()
         QMessageBox::warning(this,"忙碌","正在执行操作，请等待");
         return;
     }
-    if(m_isInstalled){
-        // 卸载
-        auto ret = QMessageBox::question(this,"确认卸载","确定卸载 "+m_currentPkg.name+"？");
-        if(ret == QMessageBox::Yes){
-            m_pacProc->removePackage(m_currentPkg.name);
+    if(m_isInstalled)
+    {
+        PackageInfo installedInfo;
+        bool qOk = m_reader.queryInstalledPackage(m_currentPkg.name, installedInfo);
+        int cmp = -2;
+        if(qOk)
+        {
+            bool isGitPkg = m_currentPkg.name.endsWith("-git");
+            if (isGitPkg)
+            {
+                if (m_currentPkg.version > installedInfo.version)
+                    cmp = 1;
+                else if (m_currentPkg.version < installedInfo.version)
+                    cmp = -1;
+                else
+                    cmp = 0;
+            }
+            else
+            {
+                cmp = PackageReader::vercmp(m_currentPkg.version, installedInfo.version);
+            }
         }
-    }else{
-        // ========== 新增安装确认弹窗 ==========
+
+        if(cmp == 1)
+        {
+            // 升级
+            auto ret = QMessageBox::question(this,"确认升级",
+                                             QString("确定升级 %1 ：\n已安装版本：%2\n本地包版本：%3")
+                                             .arg(m_currentPkg.name).arg(installedInfo.version).arg(m_currentPkg.version));
+            if(ret == QMessageBox::Yes)
+            {
+                m_pacProc->installPackage(m_currentPkgFile);
+            }
+        }
+        else if(cmp == -1)
+        {
+            // 降级
+            auto ret = QMessageBox::question(this,"确认降级",
+                                             QString("⚠️ 降级有风险！\n确定降级 %1 ：\n已安装版本：%2\n本地包版本：%3")
+                                             .arg(m_currentPkg.name).arg(installedInfo.version).arg(m_currentPkg.version));
+            if(ret == QMessageBox::Yes)
+            {
+                m_pacProc->installPackage(m_currentPkgFile);
+            }
+        }
+        else
+        {
+            if(m_currentPkg.version != installedInfo.version)
+            {
+                // pacman判定版本相等，但版本串不一样（git包hash不同）→重装
+                auto ret = QMessageBox::question(this,"确认重装",
+                                                 QString("确定重装 %1 ：\n已安装版本：%2\n本地包版本：%3")
+                                                 .arg(m_currentPkg.name).arg(installedInfo.version).arg(m_currentPkg.version));
+                if(ret == QMessageBox::Yes)
+                {
+                    m_pacProc->installPackage(m_currentPkgFile);
+                }
+            }
+            else
+            {
+                // 版本字符串完全一致 → 卸载
+                auto ret = QMessageBox::question(this,"确认卸载","确定卸载 "+m_currentPkg.name+"？");
+                if(ret == QMessageBox::Yes)
+                {
+                    m_pacProc->removePackage(m_currentPkg.name);
+                }
+            }
+        }
+    }
+    else
+    {
         auto ret = QMessageBox::question(this,"确认安装",
                                          QString("确定要安装 %1 吗？").arg(m_currentPkg.name));
         if(ret == QMessageBox::Yes)
@@ -203,4 +348,43 @@ void MainWindow::setIdle()
 {
     m_statusLabelBar->setText("空闲");
     m_statusLabelBar->setStyleSheet("color:black;");
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (event->mimeData()->hasUrls() && event->mimeData()->urls().size() == 1)
+    {
+        QString path = event->mimeData()->urls().first().toLocalFile();
+        // 支持你对话框里的全部后缀
+        if (path.endsWith(".pkg.tar.zst")
+            || path.endsWith(".pkg.tar.xz")
+            || path.endsWith(".pkg.tar.gz")
+            || path.endsWith(".pkg.tar"))
+        {
+            event->acceptProposedAction();
+            return;
+        }
+    }
+    event->ignore();
+}
+
+void MainWindow::dropEvent(QDropEvent *event)
+{
+    const QMimeData *mime = event->mimeData();
+    if (!mime->hasUrls() || mime->urls().size() != 1)
+    {
+        event->ignore();
+        return;
+    }
+    QString filePath = mime->urls().first().toLocalFile();
+    if (filePath.endsWith(".pkg.tar.zst")
+        || filePath.endsWith(".pkg.tar.xz")
+        || filePath.endsWith(".pkg.tar.gz")
+        || filePath.endsWith(".pkg.tar"))
+    {
+        loadPackage(filePath);
+        event->acceptProposedAction();
+        return;
+    }
+    event->ignore();
 }
